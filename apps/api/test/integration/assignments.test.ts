@@ -64,6 +64,48 @@ describe("assignment lifecycle", () => {
   });
 });
 
+describe("invite all", () => {
+  const inviteAll = (shiftId: string) =>
+    request(app).post(`/api/shifts/${shiftId}/assignments/invite-all`).send();
+
+  it("invites only workers never invited, with one event each", async () => {
+    const shift = await createShift();
+    const [declined, pending, fresh1, fresh2] = await createWorkers(4);
+    const d = (await invite(shift.id, declined.id)).body.assignment.id;
+    await act(shift.id, d, "decline", { workerId: declined.id }).expect(200);
+    await invite(shift.id, pending.id).expect(201);
+
+    const res = await inviteAll(shift.id).expect(201);
+    expect(res.body.invited.map((a: { workerId: string }) => a.workerId).sort()).toEqual(
+      [fresh1.id, fresh2.id].sort(),
+    );
+    expect(res.body.events).toHaveLength(2);
+
+    const statuses = await prisma.shiftAssignment.findMany({ where: { shiftId: shift.id } });
+    expect(statuses.find((a) => a.workerId === declined.id)?.status).toBe("declined");
+    expect(statuses.filter((a) => a.status === "invited")).toHaveLength(3);
+  });
+
+  it("is a no-op when everyone has already been invited", async () => {
+    const shift = await createShift();
+    await createWorkers(2);
+    await inviteAll(shift.id).expect(201);
+    const again = await inviteAll(shift.id).expect(200);
+    expect(again.body.invited).toEqual([]);
+  });
+
+  it("refuses once the shift has ended", async () => {
+    const shift = await createShift({ startsInMinutes: -9 * 60 });
+    await createWorkers(1);
+    const res = await inviteAll(shift.id).expect(422);
+    expect(res.body.error.code).toBe("OUTSIDE_WINDOW");
+  });
+
+  it("returns 404 for an unknown shift", async () => {
+    await inviteAll("00000000-0000-4000-8000-000000000000").expect(404);
+  });
+});
+
 describe("business rules", () => {
   it("never overbooks: concurrent accepts for the last slots", async () => {
     const shift = await createShift({ capacity: 2 });

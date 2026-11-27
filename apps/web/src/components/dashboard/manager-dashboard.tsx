@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, UserPlus, X } from "lucide-react";
+import { ExternalLink, UserPlus, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/shared/activity-feed";
@@ -8,7 +8,7 @@ import { LiveIndicator } from "@/components/shared/live-indicator";
 import { ShiftHeader } from "@/components/shared/shift-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -98,6 +98,18 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
     (entry) => `${entry.worker.name} was removed from the shift.`,
   );
 
+  const inviteAll = useShiftMutation(
+    shift.id,
+    () => shiftApi.inviteAll(shift.id),
+    (_vars, { invited }) =>
+      invited.length === 1
+        ? "Invitation sent to 1 worker."
+        : `Invitations sent to ${invited.length} workers.`,
+  );
+  const uninvitedCount = roster.filter((r) => !r.assignment).length;
+  // Same rule the API applies (e.g. no invitations once the shift has ended).
+  const inviteAllRefusal = whyNot("invite", { shift: timing, status: null, actor: "manager", now });
+
   const sortedRoster = useMemo(
     () =>
       [...roster].sort(
@@ -127,6 +139,28 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
         <Card>
           <CardHeader>
             <CardTitle>Workers</CardTitle>
+            <CardAction>
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="invite-all"
+                disabled={uninvitedCount === 0 || !!inviteAllRefusal || inviteAll.isPending}
+                title={
+                  inviteAllRefusal?.message ??
+                  (uninvitedCount === 0
+                    ? "Everyone has been invited. Re-invite people individually."
+                    : "Invite every worker who hasn’t been invited yet")
+                }
+                onClick={() => inviteAll.mutate(undefined)}
+              >
+                <Users />
+                {inviteAll.isPending
+                  ? "Inviting…"
+                  : uninvitedCount > 0
+                    ? `Invite all (${uninvitedCount})`
+                    : "Invite all"}
+              </Button>
+            </CardAction>
           </CardHeader>
           <CardContent className="px-0 sm:px-0">
             <Table data-testid="roster">

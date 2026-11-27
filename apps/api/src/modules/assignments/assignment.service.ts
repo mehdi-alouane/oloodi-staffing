@@ -91,6 +91,67 @@ export async function inviteWorker(input: {
   }, TX_OPTIONS);
 }
 
+export interface BulkInviteResult {
+  invited: AssignmentDTO[];
+  events: ShiftEventDTO[];
+}
+
+/**
+ * Manager invites every worker who has never been invited to this shift.
+ *
+ * Workers who declined or were cancelled are left alone on purpose: re-inviting
+ * them is a deliberate, per-person decision (see inviteWorker).
+ * Runs in one transaction under the shift lock: all invitations land, or none do.
+ */
+export async function inviteAllUninvited(input: {
+  shiftId: string;
+  now?: Date;
+}): Promise<BulkInviteResult> {
+  const now = input.now ?? new Date();
+
+  return prisma.$transaction(async (tx) => {
+    const shift = await lockShift(tx, input.shiftId);
+    assertAllowed("invite", { shift, status: null, actor: "manager", now });
+
+    const workers = await tx.worker.findMany({
+      where: { assignments: { none: { shiftId: shift.id } } },
+      orderBy: { name: "asc" },
+    });
+    if (workers.length === 0) return { invited: [], events: [] };
+
+    const created = await tx.shiftAssignment.createManyAndReturn({
+      data: workers.map((w) => ({
+        shiftId: shift.id,
+        workerId: w.id,
+        status: "invited" as const,
+        invitedAt: now,
+      })),
+    });
+
+    const nameById = new Map(workers.map((w) => [w.id, w.name]));
+    const events: ShiftEventDTO[] = [];
+    for (const assignment of created) {
+      events.push(
+        await appendEvent(tx, {
+          shiftId: shift.id,
+          assignmentId: assignment.id,
+          type: "assignment.invited",
+          actor: "manager",
+          createdAt: now,
+          payload: {
+            workerId: assignment.workerId,
+            workerName: nameById.get(assignment.workerId),
+            from: null,
+            to: "invited",
+          },
+        }),
+      );
+    }
+
+    return { invited: created.map(toAssignmentDTO), events };
+  }, TX_OPTIONS);
+}
+
 const EVENT_TYPE: Record<AssignmentTransition, string> = {
   accept: "assignment.accepted",
   decline: "assignment.declined",

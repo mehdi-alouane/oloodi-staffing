@@ -89,16 +89,16 @@ export function useShiftStream(
 }
 
 /** Runs an API mutation, refreshes the snapshot, and surfaces business-rule errors as toasts. */
-export function useShiftMutation<TVars>(
+export function useShiftMutation<TVars, TData = unknown>(
   shiftId: string,
-  mutationFn: (vars: TVars) => Promise<unknown>,
-  successMessage?: (vars: TVars) => string,
+  mutationFn: (vars: TVars) => Promise<TData>,
+  successMessage?: (vars: TVars, data: TData) => string,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
-    onSuccess: (_data, vars) => {
-      if (successMessage) toast.success(successMessage(vars));
+    onSuccess: (data, vars) => {
+      if (successMessage) toast.success(successMessage(vars, data));
     },
     onError: (err) => toast.error(err.message),
     onSettled: () => queryClient.invalidateQueries({ queryKey: shiftQueryKey(shiftId) }),

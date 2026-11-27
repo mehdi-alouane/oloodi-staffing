@@ -53,6 +53,28 @@ test("a manager invitation reaches the worker live", async ({ browser }) => {
   await expect(worker.getByText("You’ve been invited to this shift.")).toBeVisible();
 });
 
+test("invite all reaches every uninvited worker and skips those who declined", async ({
+  browser,
+}) => {
+  const manager = await (await browser.newContext()).newPage();
+  const worker = await (await browser.newContext()).newPage();
+  await openLive(worker, `/worker/shifts/${SHIFT_ID}?worker=${WORKERS.karim}`);
+  await openLive(manager, `/manager/shifts/${SHIFT_ID}`);
+
+  // Seed: 7 workers, 3 already have an assignment (accepted, declined, invited).
+  const button = manager.getByTestId("invite-all");
+  await expect(button).toHaveText(/Invite all \(4\)/);
+  await button.click();
+
+  await expect(manager.getByText("Invitations sent to 4 workers.")).toBeVisible();
+  await expect(manager.getByTestId("stat-invited")).toHaveText("5");
+  await expect(rowStatus(manager, WORKERS.lucas)).toHaveAttribute("data-status", "declined");
+  await expect(button).toBeDisabled();
+
+  // Karim's open page picks up the invitation live.
+  await expect(worker.getByRole("button", { name: "Accept shift" })).toBeVisible();
+});
+
 test("when the last slot goes, the other worker sees the shift fill up", async ({ browser }) => {
   const manager = await (await browser.newContext()).newPage();
   await openLive(manager, `/manager/shifts/${SHIFT_ID}`);

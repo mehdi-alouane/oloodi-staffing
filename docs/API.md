@@ -97,11 +97,12 @@ A heartbeat comment (`: ping`) is sent every 15 s so proxies keep the connection
 
 ## Assignments
 
-All of these return `{ "assignment": AssignmentDTO, "event": ShiftEventDTO }`.
+All of these return `{ "assignment": AssignmentDTO, "event": ShiftEventDTO }`, except `invite-all`.
 
 | Method & path | Body | Transition |
 | ------------- | ---- | ---------- |
 | `POST /api/shifts/:shiftId/assignments` | `{ "workerId" }` | none / declined / cancelled → **invited** (`201`) |
+| `POST /api/shifts/:shiftId/assignments/invite-all` | none | every worker **never invited** to this shift → **invited**, in one transaction. Returns `{ "invited": AssignmentDTO[], "events": ShiftEventDTO[] }`: `201`, or `200` with `[]` when nobody is left. Declined or cancelled workers are skipped; re-invite them one by one. |
 | `POST …/assignments/:assignmentId/accept` | `{ "workerId" }` | invited → **accepted** (capacity checked) |
 | `POST …/assignments/:assignmentId/decline` | `{ "workerId" }` | invited → **declined** |
 | `POST …/assignments/:assignmentId/cancel` | `{ "actor": "manager" }` or `{ "actor": "worker", "workerId" }` | invited / accepted → **cancelled** |

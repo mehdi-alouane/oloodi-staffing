@@ -8,7 +8,7 @@ import {
   shiftParams,
   workerActionBody,
 } from "../schemas";
-import { inviteWorker, transitionAssignment } from "./assignment.service";
+import { inviteAllUninvited, inviteWorker, transitionAssignment } from "./assignment.service";
 
 // Mounted at /api/shifts/:shiftId/assignments
 export const assignmentRouter = Router({ mergeParams: true });
@@ -18,6 +18,13 @@ assignmentRouter.post("/", async (req, res) => {
   const { shiftId } = parseParams(req, shiftParams);
   const { workerId } = parseBody(req, inviteBody);
   res.status(201).json(await inviteWorker({ shiftId, workerId }));
+});
+
+/** Manager invites every worker not yet invited to the shift, in one transaction. */
+assignmentRouter.post("/invite-all", async (req, res) => {
+  const { shiftId } = parseParams(req, shiftParams);
+  const result = await inviteAllUninvited({ shiftId });
+  res.status(result.invited.length > 0 ? 201 : 200).json(result);
 });
 
 /** Worker-initiated transitions. */

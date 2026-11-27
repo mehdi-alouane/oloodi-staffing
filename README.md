@@ -16,7 +16,7 @@ cancel, check in and check out. **Every screen updates live, with no refresh.**
 - **Live updates over SSE**, fed by a persisted event log and PostgreSQL `LISTEN/NOTIFY`.
 - **Recovers from dropped connections.** On reconnect, the server replays missed events from `Last-Event-ID`.
 - **One set of rules on both sides.** The state machine and time rules live in `packages/shared`, so the UI explains a disabled button with the exact rule the API enforces.
-- **46 tests:** domain unit tests, API integration tests against real Postgres, and two-browser Playwright E2E.
+- **51 tests:** domain unit tests, API integration tests against real Postgres, and two-browser Playwright E2E.
 
 ## Quick start
 
@@ -51,6 +51,7 @@ npm run dev          # API on :4000 and web on :3000
    or go to <http://localhost:3000/worker/shifts/3f9c2a7e-6b1d-4e8a-9c5f-2d7b8e4a1c06?worker=33333333-3333-4333-8333-333333333333>
 3. Accept the shift as Sofia, then check in. The dashboard row, stats and activity feed update instantly.
 4. Invite Karim from the dashboard while his worker view is open. His invitation appears without a reload.
+   **Invite all** invites everyone not yet invited in one go; people who declined are left alone.
 
 The demo shift starts 30 minutes after seeding, so check-in is already open.
 Run `npm run db:seed` any time to reset the data.
@@ -121,6 +122,7 @@ All variables live in one root `.env` (see [`.env.example`](.env.example)).
 | `GET` | `/api/shifts/:shiftId` | Snapshot: shift, stats, roster, recent events, `lastEventId` |
 | `GET` | `/api/shifts/:shiftId/events` | **SSE** live stream (`Last-Event-ID` / `?after=`) |
 | `POST` | `/api/shifts/:shiftId/assignments` | Invite a worker |
+| `POST` | `/api/shifts/:shiftId/assignments/invite-all` | Invite every worker not yet invited (one transaction) |
 | `POST` | `/api/shifts/:shiftId/assignments/:id/{accept,decline,cancel,check-in,check-out}` | Transitions |
 
 Full reference with payloads and error codes: **[docs/API.md](docs/API.md)**.
@@ -150,14 +152,14 @@ Planning, scope, milestones and risks: **[docs/PROJECT_PLAN.md](docs/PROJECT_PLA
 | Check-in window | from 60 min before the start until the end |
 | Cancellation | worker: until the start · manager: until the end |
 | Late | confirmed but not checked in 15 min after the start |
-| Re-invite | allowed after a decline or cancellation |
+| Re-invite | allowed after a decline or cancellation (one by one; **Invite all** skips these workers) |
 
 ## Testing
 
 ```bash
 npm run db:up
-npm test           # 42 tests: 22 domain + 6 HTTP contract + 14 integration
-npm run test:e2e   # 4 Playwright scenarios with two browser contexts
+npm test           # 46 tests: 22 domain + 6 HTTP contract + 18 integration
+npm run test:e2e   # 5 Playwright scenarios with two browser contexts
 ```
 
 Highlights:

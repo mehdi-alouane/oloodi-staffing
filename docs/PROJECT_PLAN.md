@@ -16,7 +16,7 @@ Success criteria:
 ## Scope
 
 **In scope**
-- Manager dashboard: shift details, live stats, worker list, invite, re-invite, withdraw/remove, activity feed.
+- Manager dashboard: shift details, live stats, worker list, invite, invite all, re-invite, withdraw/remove, activity feed.
 - Worker view: invitation, accept/decline, cancel, check in/out; live "positions left".
 - REST API with validation, consistent errors and transactional business rules.
 - Real-time updates over SSE with persisted events and replay on reconnect.
@@ -54,7 +54,7 @@ Success criteria:
 | 5 | Real-time | Event log, LISTEN/NOTIFY broker, SSE with replay, heartbeat | ✅ |
 | 6 | Manager dashboard | Stats grid, worker list with actions, activity feed, live indicator | ✅ |
 | 7 | Worker interface | Invitation flow, accept/decline/cancel, check-in/out, mobile layout | ✅ |
-| 8 | Testing | 22 domain + 20 API (incl. concurrency and SSE) + 4 E2E tests | ✅ |
+| 8 | Testing | 22 domain + 24 API (incl. concurrency and SSE) + 5 E2E tests | ✅ |
 | 9 | Delivery | Dockerfiles, full-stack Compose, README, docs, screenshots | ✅ |
 
 ## Risks and mitigations

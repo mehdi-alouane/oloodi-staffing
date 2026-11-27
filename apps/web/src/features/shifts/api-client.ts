@@ -56,6 +56,12 @@ export const shiftApi = {
   invite: (shiftId: string, workerId: string) =>
     post<MutationResult>(`/api/shifts/${shiftId}/assignments`, { workerId }),
 
+  inviteAll: (shiftId: string) =>
+    post<{ invited: AssignmentDTO[]; events: ShiftEventDTO[] }>(
+      `/api/shifts/${shiftId}/assignments/invite-all`,
+      {},
+    ),
+
   eventsUrl: (shiftId: string, after: number) =>
     `${API_BASE_URL}/api/shifts/${shiftId}/events?after=${after}`,
 
