@@ -29,3 +29,21 @@ export function formatRelative(iso: string, now: Date): string {
 }
 
 export const formatPercent = (ratio: number) => `${Math.round(ratio * 100)}%`;
+
+/** A whole-minute duration, e.g. "45 min", "8 h", "7 h 50 min". */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** Time elapsed between two instants, rounded down to the minute. */
+export const formatElapsed = (fromIso: string, to: Date) =>
+  formatMinutes(Math.max(0, Math.floor((to.getTime() - new Date(fromIso).getTime()) / 60_000)));
+
+/** Time left until `iso`, e.g. "12 min", "2 h 5 min", "less than a minute". */
+export function formatCountdown(iso: string, now: Date): string {
+  const minutes = Math.ceil((new Date(iso).getTime() - now.getTime()) / 60_000);
+  return minutes <= 1 ? "less than a minute" : formatMinutes(minutes);
+}
