@@ -27,6 +27,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -43,8 +44,10 @@ import {
   formatMinutes,
   formatRelative,
   formatShiftRange,
+  formatTime,
   isLate,
   whyNot,
+  workedTime,
   type AssignmentStatus,
   type RosterEntry,
   type ShiftTiming,
@@ -105,6 +108,22 @@ function timeContext(timing: ShiftTiming, now: Date): string {
   if (now < timing.startsAt) return `Starts in ${formatCountdown(timing.startsAt.toISOString(), now)}`;
   if (now < timing.endsAt) return `Live now · ends in ${formatCountdown(timing.endsAt.toISOString(), now)}`;
   return "Ended";
+}
+
+/** Hours worked, from clock-in to clock-out; ticks while the worker is still on site. */
+function Worked({ entry, now }: { entry: RosterEntry; now: Date }) {
+  const a = entry.assignment;
+  const worked = a ? workedTime(a, now) : null;
+  if (!a || !worked) return <span className="text-muted-foreground">—</span>;
+  const range = `${formatTime(a.checkedInAt!)} – ${a.checkedOutAt ? formatTime(a.checkedOutAt) : "now"}`;
+  return (
+    <span className="inline-flex items-center gap-1.5 tabular-nums" title={range} data-testid="worked">
+      {worked.running && (
+        <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" aria-label="Still on site" />
+      )}
+      {formatMinutes(worked.minutes)}
+    </span>
+  );
 }
 
 function ContactButtons({ entry, compact }: { entry: RosterEntry; compact?: boolean }) {
@@ -240,6 +259,15 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
     Math.max(0, Math.floor((now.getTime() - timing.startsAt.getTime()) / 60_000)),
   );
 
+  const workedTimes = roster
+    .map((r) => (r.assignment ? workedTime(r.assignment, now) : null))
+    .filter((w) => w !== null);
+  const totalWorked = workedTimes.reduce((sum, w) => sum + w.minutes, 0);
+  const totalLabel =
+    workedTimes.length === 0
+      ? null
+      : `${formatMinutes(totalWorked)} worked · ${workedTimes.length} ${workedTimes.length === 1 ? "worker" : "workers"}`;
+
   /** Per-worker actions, shared by the desktop table and the mobile cards. */
   const actionsFor = (entry: RosterEntry) => {
     const status = entry.assignment?.status ?? null;
@@ -342,6 +370,14 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
         </div>
         <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
           <LiveIndicator status={streamStatus} />
+          {totalLabel && (
+            <span
+              className="rounded-full bg-primary-foreground/10 px-2.5 py-0.5 text-xs font-medium tabular-nums"
+              data-testid="total-worked"
+            >
+              {totalLabel}
+            </span>
+          )}
           {onSite.length > 0 && (
             <div className="flex items-center gap-2 text-xs">
               <AvatarStack people={onSite} label="On site now" />
@@ -474,6 +510,15 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                         <p className="truncate font-medium">{entry.worker.name}</p>
                         <p className="text-xs text-muted-foreground">
                           {updated ? formatRelative(updated, now) : "Not invited"}
+                          {entry.assignment?.checkedInAt && (
+                            <>
+                              {" · "}
+                              <span className="text-foreground">
+                                <Worked entry={entry} now={now} />
+                              </span>{" "}
+                              worked
+                            </>
+                          )}
                         </p>
                       </div>
                       <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
@@ -484,6 +529,12 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
               })}
             </ul>
 
+            {totalLabel && (
+              <p className="px-4 text-right text-xs text-muted-foreground md:hidden">
+                Total: <span className="font-medium text-foreground">{totalLabel}</span>
+              </p>
+            )}
+
             {/* Larger screens: table */}
             {visibleRoster.length > 0 && (
               <Table data-testid="roster" className="hidden md:table">
@@ -491,6 +542,7 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                   <TableRow>
                     <TableHead className="pl-4">Worker</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Worked</TableHead>
                     <TableHead className="hidden lg:table-cell">Updated</TableHead>
                     <TableHead className="pr-4 text-right">Actions</TableHead>
                   </TableRow>
@@ -521,6 +573,9 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                         <TableCell>
                           <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
                         </TableCell>
+                        <TableCell className="text-sm">
+                          <Worked entry={entry} now={now} />
+                        </TableCell>
                         <TableCell className="hidden text-sm text-muted-foreground tabular-nums lg:table-cell">
                           {updated ? formatRelative(updated, now) : "—"}
                         </TableCell>
@@ -531,6 +586,21 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                     );
                   })}
                 </TableBody>
+                {totalLabel && (
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell className="pl-4 font-medium" colSpan={2}>
+                        Total worked
+                      </TableCell>
+                      <TableCell className="font-semibold tabular-nums" colSpan={3}>
+                        {formatMinutes(totalWorked)}
+                        <span className="ml-2 font-normal text-muted-foreground">
+                          across {workedTimes.length} {workedTimes.length === 1 ? "worker" : "workers"}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                )}
               </Table>
             )}
           </CardContent>

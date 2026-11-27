@@ -31,10 +31,18 @@ test("worker actions show up on the manager dashboard without a reload", async (
   await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "checked_in");
   await expect(manager.getByTestId("stat-checked-in")).toHaveText("1");
   await expect(manager.getByTestId("activity-feed")).toContainText("Sofia Rossi checked in");
+  // Time worked starts counting on the manager's side as soon as she clocks in.
+  await expect(
+    manager.getByTestId(`roster-row-${WORKERS.sofia}`).getByTestId("worked"),
+  ).toHaveText("0 min");
+  await expect(manager.getByTestId("total-worked")).toContainText("1 worker");
 
   await expect(worker.getByTestId("on-shift-timer")).toBeVisible();
   await worker.getByRole("button", { name: "Check out" }).click();
   await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "checked_out");
+  await expect(
+    manager.getByTestId(`roster-row-${WORKERS.sofia}`).getByTestId("worked"),
+  ).toBeVisible();
 });
 
 test("a manager invitation reaches the worker live", async ({ browser }) => {
