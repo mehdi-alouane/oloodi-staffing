@@ -1,14 +1,16 @@
 "use client";
 
-import { ExternalLink, UserPlus, Users, X } from "lucide-react";
+import { ExternalLink, Search, UserPlus, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/shared/activity-feed";
+import { ConnectionBanner } from "@/components/shared/connection-banner";
 import { LiveIndicator } from "@/components/shared/live-indicator";
 import { ShiftHeader } from "@/components/shared/shift-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -33,8 +35,9 @@ import {
   type ShiftEventDTO,
   type ShiftSnapshot,
 } from "@oloodi/shared";
+import { useConfirm } from "@/lib/use-confirm";
 import { cn } from "@/lib/utils";
-import { StatsGrid } from "./stats-grid";
+import { StatsGrid, type RosterFilter } from "./stats-grid";
 
 const ROSTER_ORDER: (AssignmentStatus | null)[] = [
   "checked_in",
@@ -47,6 +50,33 @@ const ROSTER_ORDER: (AssignmentStatus | null)[] = [
 ];
 
 const HIGHLIGHT_MS = 2_500;
+
+const FILTER_LABEL: Record<RosterFilter, string> = {
+  filled: "Booked",
+  invited: "Awaiting reply",
+  on_site: "On site",
+  late: "Late",
+  dropped: "Declined or cancelled",
+};
+
+function matchesFilter(
+  filter: RosterFilter,
+  status: AssignmentStatus | null,
+  late: boolean,
+): boolean {
+  switch (filter) {
+    case "filled":
+      return status === "accepted" || status === "checked_in" || status === "checked_out";
+    case "invited":
+      return status === "invited";
+    case "on_site":
+      return status === "checked_in";
+    case "late":
+      return late;
+    case "dropped":
+      return status === "declined" || status === "cancelled";
+  }
+}
 
 function lastActivity(entry: RosterEntry): string | null {
   const a = entry.assignment;
@@ -110,6 +140,10 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
   // Same rule the API applies (e.g. no invitations once the shift has ended).
   const inviteAllRefusal = whyNot("invite", { shift: timing, status: null, actor: "manager", now });
 
+  const [filter, setFilter] = useState<RosterFilter | null>(null);
+  const [query, setQuery] = useState("");
+  const confirmRemove = useConfirm<string>();
+
   const sortedRoster = useMemo(
     () =>
       [...roster].sort(
@@ -119,6 +153,20 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
       ),
     [roster],
   );
+
+  const visibleRoster = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return sortedRoster.filter((entry) => {
+      const status = entry.assignment?.status ?? null;
+      if (filter && !matchesFilter(filter, status, !!status && isLate(timing, status, now))) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        entry.worker.name.toLowerCase().includes(q) || entry.worker.email.toLowerCase().includes(q)
+      );
+    });
+  }, [sortedRoster, filter, query, timing, now]);
 
   const pendingWorkerId =
     (invite.isPending && invite.variables?.worker.id) ||
@@ -133,7 +181,9 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
         aside={<LiveIndicator status={streamStatus} />}
       />
 
-      <StatsGrid stats={stats} />
+      <ConnectionBanner status={streamStatus} />
+
+      <StatsGrid stats={stats} filter={filter} onFilter={setFilter} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
@@ -162,7 +212,35 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
               </Button>
             </CardAction>
           </CardHeader>
-          <CardContent className="px-0 sm:px-0">
+          <CardContent className="space-y-3 px-0 sm:px-0">
+            <div className="flex flex-wrap items-center gap-2 px-4">
+              <div className="relative min-w-48 flex-1">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search workers by name or email"
+                  aria-label="Search workers"
+                  className="pl-8"
+                  data-testid="roster-search"
+                />
+              </div>
+              {filter && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setFilter(null)}
+                  data-testid="clear-filter"
+                >
+                  {FILTER_LABEL[filter]}
+                  <X />
+                </Button>
+              )}
+            </div>
             <Table data-testid="roster">
               <TableHeader>
                 <TableRow>
@@ -173,7 +251,24 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sortedRoster.map((entry) => {
+                {visibleRoster.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                      No workers match.{" "}
+                      <button
+                        type="button"
+                        className="underline underline-offset-4 hover:text-foreground"
+                        onClick={() => {
+                          setFilter(null);
+                          setQuery("");
+                        }}
+                      >
+                        Show everyone
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                )}
+                {visibleRoster.map((entry) => {
                   const status = entry.assignment?.status ?? null;
                   const updated = lastActivity(entry);
                   const inviteRefusal = whyNot("invite", {
@@ -220,17 +315,32 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                               {status ? "Re-invite" : "Invite"}
                             </Button>
                           )}
-                          {canCancel && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy}
-                              onClick={() => cancel.mutate(entry)}
-                            >
-                              <X />
-                              {status === "invited" ? "Withdraw" : "Remove"}
-                            </Button>
-                          )}
+                          {canCancel &&
+                            (confirmRemove.pending === entry.worker.id ? (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={busy}
+                                onClick={() => {
+                                  confirmRemove.reset();
+                                  cancel.mutate(entry);
+                                }}
+                              >
+                                <X />
+                                {status === "invited" ? "Confirm withdraw" : "Confirm remove"}
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy}
+                                title="Click again to confirm"
+                                onClick={() => confirmRemove.request(entry.worker.id)}
+                              >
+                                <X />
+                                {status === "invited" ? "Withdraw" : "Remove"}
+                              </Button>
+                            ))}
                           <Link
                             href={`/worker/shifts/${shift.id}?worker=${entry.worker.id}`}
                             target="_blank"

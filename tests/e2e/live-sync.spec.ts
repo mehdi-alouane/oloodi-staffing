@@ -114,14 +114,42 @@ test("the dashboard catches up on changes made while it was disconnected", async
   const drop = await request.post(`${API_URL}/__test__/drop-streams`);
   expect((await drop.json()).dropped).toBeGreaterThanOrEqual(2);
   await expect(manager.getByTestId("live-indicator")).toHaveAttribute("data-status", "reconnecting");
+  await expect(manager.getByTestId("connection-banner")).toBeVisible();
 
+  // Declining gives up the spot, so it asks first.
   await worker.getByRole("button", { name: "Decline" }).click();
+  await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "invited");
+  await worker.getByRole("button", { name: "Yes, decline" }).click();
   await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "declined");
 
   // The manager reconnects with Last-Event-ID and receives the missed event.
   await expect(manager.getByTestId("live-indicator")).toHaveAttribute("data-status", "live", {
     timeout: 10_000,
   });
+  await expect(manager.getByTestId("connection-banner")).toBeHidden();
   await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "declined");
   await expect(manager.getByTestId("activity-feed")).toContainText("Sofia Rossi declined");
+});
+
+test("the manager can filter the roster and must confirm a removal", async ({ page }) => {
+  await openLive(page, `/manager/shifts/${SHIFT_ID}`);
+  const row = (id: string) => page.getByTestId(`roster-row-${id}`);
+
+  // Clicking a stat card filters the table; clicking it again clears the filter.
+  await page.getByTestId("stat-invited-filter").click();
+  await expect(row(WORKERS.sofia)).toBeVisible();
+  await expect(row(WORKERS.karim)).toBeHidden();
+  await page.getByTestId("stat-invited-filter").click();
+  await expect(row(WORKERS.karim)).toBeVisible();
+
+  await page.getByTestId("roster-search").fill("karim");
+  await expect(row(WORKERS.karim)).toBeVisible();
+  await expect(row(WORKERS.sofia)).toBeHidden();
+  await page.getByTestId("roster-search").fill("");
+
+  // Withdrawing takes two clicks.
+  await row(WORKERS.sofia).getByRole("button", { name: "Withdraw" }).click();
+  await expect(rowStatus(page, WORKERS.sofia)).toHaveAttribute("data-status", "invited");
+  await row(WORKERS.sofia).getByRole("button", { name: "Confirm withdraw" }).click();
+  await expect(rowStatus(page, WORKERS.sofia)).toHaveAttribute("data-status", "cancelled");
 });
