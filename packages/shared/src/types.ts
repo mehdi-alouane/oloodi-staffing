@@ -17,6 +17,7 @@ export interface WorkerDTO {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
 }
 
 export interface AssignmentDTO {

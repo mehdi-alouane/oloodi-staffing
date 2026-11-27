@@ -13,10 +13,11 @@ export const toShiftDTO = (s: Shift): ShiftDTO => ({
   capacity: s.capacity,
 });
 
-export const toWorkerDTO = (w: Pick<Worker, "id" | "name" | "email">): WorkerDTO => ({
+export const toWorkerDTO = (w: Pick<Worker, "id" | "name" | "email" | "phone">): WorkerDTO => ({
   id: w.id,
   name: w.name,
   email: w.email,
+  phone: w.phone,
 });
 
 export const toAssignmentDTO = (a: ShiftAssignment): AssignmentDTO => ({

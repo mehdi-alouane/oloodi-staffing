@@ -26,13 +26,13 @@ export async function seedDemoData(now = new Date()) {
   const w = DEMO.workers;
   await prisma.worker.createMany({
     data: [
-    { id: w.amina, name: "Amina Diallo", email: "amina@example.com" },
-    { id: w.lucas, name: "Lucas Tremblay", email: "lucas@example.com" },
-    { id: w.sofia, name: "Sofia Rossi", email: "sofia@example.com" },
-    { id: w.karim, name: "Karim Haddad", email: "karim@example.com" },
-    { id: w.emma, name: "Emma Gagnon", email: "emma@example.com" },
-    { id: w.noah, name: "Noah Bergeron", email: "noah@example.com" },
-    { id: w.chloe, name: "Chloé Martin", email: "chloe@example.com" },
+    { id: w.amina, name: "Amina Diallo", email: "amina@example.com", phone: "+1 514 555 0110" },
+    { id: w.lucas, name: "Lucas Tremblay", email: "lucas@example.com", phone: "+1 514 555 0111" },
+    { id: w.sofia, name: "Sofia Rossi", email: "sofia@example.com", phone: "+1 514 555 0112" },
+    { id: w.karim, name: "Karim Haddad", email: "karim@example.com", phone: "+1 514 555 0113" },
+    { id: w.emma, name: "Emma Gagnon", email: "emma@example.com", phone: "+1 514 555 0114" },
+    { id: w.noah, name: "Noah Bergeron", email: "noah@example.com", phone: "+1 514 555 0115" },
+    { id: w.chloe, name: "Chloé Martin", email: "chloe@example.com", phone: "+1 514 555 0116" },
     ],
   });
 

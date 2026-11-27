@@ -12,7 +12,7 @@ export function LiveIndicator({ status }: { status: StreamStatus }) {
     <span
       data-testid="live-indicator"
       data-status={status}
-      className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium"
+      className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium text-foreground"
       aria-live="polite"
     >
       <span className="relative flex size-2">
