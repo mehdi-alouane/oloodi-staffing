@@ -19,8 +19,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { ConnectionBanner } from "@/components/shared/connection-banner";
 import { LiveIndicator } from "@/components/shared/live-indicator";
-import { ShiftMap, directionsUrl } from "@/components/shared/shift-map";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { directionsUrl } from "@/lib/directions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   checkInOpensAt,
@@ -145,9 +144,9 @@ function Spots({ filled, capacity }: { filled: number; capacity: number }) {
 /** One big number in a row of facts (offer card, receipt). */
 function Fact({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-muted/60 px-3 py-2.5">
+    <div className="min-w-0 rounded-2xl bg-muted/60 px-2.5 py-2.5 sm:px-3">
       <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-      <p className="mt-0.5 truncate text-lg font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-base leading-tight font-semibold whitespace-nowrap tabular-nums sm:text-lg">{value}</p>
       {sub && <p className="truncate text-xs text-muted-foreground">{sub}</p>}
     </div>
   );
@@ -300,7 +299,6 @@ export function WorkerShiftView({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-amber-950">
               <Zap className="size-3.5" aria-hidden /> New shift offer
             </span>
-            <StatusBadge status={status} />
           </div>
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">{shift.role}</h2>
@@ -366,7 +364,6 @@ export function WorkerShiftView({
                 )}
               </p>
             </div>
-            <StatusBadge status={status} late={late} className="shrink-0" />
           </div>
 
           {/* Uber-style "head to" card */}
@@ -417,7 +414,6 @@ export function WorkerShiftView({
             <span className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
               <span className="size-1.5 animate-pulse rounded-full bg-white" /> On shift
             </span>
-            <StatusBadge status={status} />
           </div>
           <div className="text-center">
             <p
@@ -473,9 +469,6 @@ export function WorkerShiftView({
             <Fact label="Out" value={formatTime(outAt)} />
             <Fact label="Worked" value={formatElapsed(inAt, new Date(outAt))} />
           </div>
-          <div className="flex justify-center">
-            <StatusBadge status={status} />
-          </div>
         </div>
       );
       break;
@@ -490,7 +483,6 @@ export function WorkerShiftView({
             <h2 className="text-2xl font-semibold tracking-tight">
               {status === "declined" ? "You declined" : byManager ? "Your spot was cancelled" : "You cancelled"}
             </h2>
-            <StatusBadge status={status} />
           </div>
           <p className="text-sm text-muted-foreground">
             {byManager
@@ -504,39 +496,30 @@ export function WorkerShiftView({
   }
 
   return (
-    <div className="-mx-4 -mt-8 sm:mx-0 sm:mt-0">
-      {/* Map backdrop with floating controls */}
-      <div className="relative">
-        <ShiftMap location={shift.location} className="h-56 sm:h-64 sm:rounded-3xl" />
-        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-4">
-          <div className="min-w-0 rounded-2xl bg-background/90 px-3 py-2 shadow-sm backdrop-blur">
-            <p className="text-xs text-muted-foreground">Hi {firstName} 👋</p>
-            <h1 className="truncate text-sm font-semibold">{shift.title}</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <LiveIndicator status={streamStatus} />
-            <Link
-              href={`/worker/shifts/${shift.id}`}
-              className={cn(
-                buttonVariants({ variant: "outline", size: "icon-sm" }),
-                "rounded-full bg-background/90 shadow-sm backdrop-blur",
-              )}
-              aria-label="Switch worker"
-              title="Switch worker"
-            >
-              <ArrowLeftRight />
-            </Link>
-          </div>
+    <div className="space-y-4">
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-muted-foreground">Hi {firstName} 👋</p>
+          <h1 className="truncate text-xl font-semibold tracking-tight sm:text-2xl">{shift.title}</h1>
         </div>
-      </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <LiveIndicator status={streamStatus} />
+          <Link
+            href={`/worker/shifts/${shift.id}`}
+            className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "rounded-full")}
+            aria-label="Switch worker"
+            title="Switch worker"
+          >
+            <ArrowLeftRight />
+          </Link>
+        </div>
+      </header>
 
-      {/* Bottom sheet */}
-      <div className="relative -mt-6 space-y-5 rounded-t-3xl bg-background px-4 pt-3 pb-8 shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.15)] sm:mt-4 sm:rounded-3xl sm:border sm:px-6 sm:pt-6 sm:shadow-none">
-        <span className="mx-auto block h-1 w-10 rounded-full bg-foreground/15 sm:hidden" aria-hidden />
+      <div className="space-y-5 rounded-3xl border bg-background p-4 sm:p-6">
 
         <ConnectionBanner status={streamStatus} />
 
-        <section aria-live="polite" data-testid="status-hero">
+        <section aria-live="polite" data-testid="status-hero" data-status={status ?? "none"}>
           {pending && ask ? (
             <div
               className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4"

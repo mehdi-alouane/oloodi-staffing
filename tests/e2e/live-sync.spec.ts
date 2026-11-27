@@ -23,7 +23,7 @@ test("worker actions show up on the manager dashboard without a reload", async (
   await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "invited");
 
   await worker.getByRole("button", { name: "Accept shift" }).click();
-  await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "accepted");
+  await expect(worker.getByTestId("status-hero")).toHaveAttribute("data-status", "accepted");
   await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "accepted");
   await expect(manager.getByTestId("stat-filled")).toContainText("2");
 
@@ -92,7 +92,7 @@ test("when the last slot goes, the other worker sees the shift fill up", async (
     const p = await (await browser.newContext()).newPage();
     await openLive(p, `/worker/shifts/${SHIFT_ID}?worker=${id}`);
     await p.getByRole("button", { name: "Accept shift" }).click();
-    await expect(p.getByTestId("status-badge")).toHaveAttribute("data-status", "accepted");
+    await expect(p.getByTestId("status-hero")).toHaveAttribute("data-status", "accepted");
   }
 
   // Noah's page updated by itself: the button now says the shift is full.
@@ -121,7 +121,7 @@ test("the dashboard catches up on changes made while it was disconnected", async
   await worker.getByRole("button", { name: "Decline" }).click();
   await expect(worker.getByTestId("confirm-action")).toBeVisible();
   await worker.getByRole("button", { name: "Yes, decline" }).click();
-  await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "declined");
+  await expect(worker.getByTestId("status-hero")).toHaveAttribute("data-status", "declined");
 
   // The manager reconnects with Last-Event-ID and receives the missed event.
   await expect(manager.getByTestId("live-indicator")).toHaveAttribute("data-status", "live", {
