@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+import { API_URL, SHIFT_ID, WORKERS, reseed } from "./seed";
+
+test.beforeEach(() => reseed());
+
+async function openLive(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.getByTestId("live-indicator")).toHaveAttribute("data-status", "live");
+}
+
+const rowStatus = (manager: Page, workerId: string) =>
+  manager.getByTestId(`roster-row-${workerId}`).getByTestId("status-badge");
+
+test("worker actions show up on the manager dashboard without a reload", async ({ browser }) => {
+  // Two separate browser contexts = two different people on two devices.
+  const manager = await (await browser.newContext()).newPage();
+  const worker = await (await browser.newContext()).newPage();
+
+  await openLive(manager, `/manager/shifts/${SHIFT_ID}`);
+  await openLive(worker, `/worker/shifts/${SHIFT_ID}?worker=${WORKERS.sofia}`);
+
+  await expect(manager.getByTestId("stat-filled")).toContainText("1");
+  await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "invited");
+
+  await worker.getByRole("button", { name: "Accept shift" }).click();
+  await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "accepted");
+  await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "accepted");
+  await expect(manager.getByTestId("stat-filled")).toContainText("2");
+
+  await worker.getByRole("button", { name: "Check in" }).click();
+  await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "checked_in");
+  await expect(manager.getByTestId("stat-checked-in")).toHaveText("1");
+  await expect(manager.getByTestId("activity-feed")).toContainText("Sofia Rossi checked in");
+
+  await worker.getByRole("button", { name: "Check out" }).click();
+  await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "checked_out");
+});
+
+test("a manager invitation reaches the worker live", async ({ browser }) => {
+  const manager = await (await browser.newContext()).newPage();
+  const worker = await (await browser.newContext()).newPage();
+
+  await openLive(worker, `/worker/shifts/${SHIFT_ID}?worker=${WORKERS.karim}`);
+  await expect(worker.getByText("You haven’t been invited")).toBeVisible();
+
+  await openLive(manager, `/manager/shifts/${SHIFT_ID}`);
+  await manager
+    .getByTestId(`roster-row-${WORKERS.karim}`)
+    .getByRole("button", { name: "Invite" })
+    .click();
+
+  await expect(worker.getByRole("button", { name: "Accept shift" })).toBeVisible();
+  await expect(worker.getByText("You’ve been invited to this shift.")).toBeVisible();
+});
+
+test("when the last slot goes, the other worker sees the shift fill up", async ({ browser }) => {
+  const manager = await (await browser.newContext()).newPage();
+  await openLive(manager, `/manager/shifts/${SHIFT_ID}`);
+  // Capacity 3, one already confirmed: invite three more and let two take the slots.
+  for (const id of [WORKERS.karim, WORKERS.emma, WORKERS.noah]) {
+    await manager.getByTestId(`roster-row-${id}`).getByRole("button", { name: "Invite" }).click();
+    await expect(rowStatus(manager, id)).toHaveAttribute("data-status", "invited");
+  }
+
+  const late = await (await browser.newContext()).newPage();
+  await openLive(late, `/worker/shifts/${SHIFT_ID}?worker=${WORKERS.noah}`);
+
+  for (const id of [WORKERS.karim, WORKERS.emma]) {
+    const p = await (await browser.newContext()).newPage();
+    await openLive(p, `/worker/shifts/${SHIFT_ID}?worker=${id}`);
+    await p.getByRole("button", { name: "Accept shift" }).click();
+    await expect(p.getByTestId("status-badge")).toHaveAttribute("data-status", "accepted");
+  }
+
+  // Noah's page updated by itself: the button now says the shift is full.
+  await expect(late.getByTestId("positions-left")).toContainText("All 3 positions are filled");
+  await late.getByRole("button", { name: "Shift is full" }).click();
+  await expect(late.getByText("all positions on this shift have been filled")).toBeVisible();
+  await expect(manager.getByTestId("stat-filled")).toContainText("3");
+});
+
+test("the dashboard catches up on changes made while it was disconnected", async ({
+  browser,
+  request,
+}) => {
+  const manager = await (await browser.newContext()).newPage();
+  await openLive(manager, `/manager/shifts/${SHIFT_ID}`);
+  const worker = await (await browser.newContext()).newPage();
+  await openLive(worker, `/worker/shifts/${SHIFT_ID}?worker=${WORKERS.sofia}`);
+
+  // Cut every live connection, then change something before clients reconnect (retry is 3s).
+  const drop = await request.post(`${API_URL}/__test__/drop-streams`);
+  expect((await drop.json()).dropped).toBeGreaterThanOrEqual(2);
+  await expect(manager.getByTestId("live-indicator")).toHaveAttribute("data-status", "reconnecting");
+
+  await worker.getByRole("button", { name: "Decline" }).click();
+  await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "declined");
+
+  // The manager reconnects with Last-Event-ID and receives the missed event.
+  await expect(manager.getByTestId("live-indicator")).toHaveAttribute("data-status", "live", {
+    timeout: 10_000,
+  });
+  await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "declined");
+  await expect(manager.getByTestId("activity-feed")).toContainText("Sofia Rossi declined");
+});

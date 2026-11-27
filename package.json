@@ -1,26 +1,36 @@
 {
   "name": "oloodi-staffing",
-  "version": "0.1.0",
   "private": true,
+  "description": "Real-time shift staffing: managers invite workers, workers accept and check in, everyone sees it live.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.4.6",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "dev": "npm run dev -w @oloodi/api & npm run dev -w @oloodi/web & wait",
+    "dev:api": "npm run dev -w @oloodi/api",
+    "dev:web": "npm run dev -w @oloodi/web",
+    "build": "npm run build -w @oloodi/api && npm run build -w @oloodi/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "npm run db:migrate -w @oloodi/api",
+    "db:seed": "npm run db:seed -w @oloodi/api",
+    "db:setup": "npm run db:setup -w @oloodi/api"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "4.3.3",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.19.4",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true
   }
 }

@@ -1,0 +1,58 @@
+# Local development:   docker compose up -d db
+# Full stack:          docker compose --profile app up --build
+#                      → web http://localhost:3000 · api http://localhost:4000
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: oloodi
+      POSTGRES_PASSWORD: oloodi
+      POSTGRES_DB: oloodi
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oloodi -d oloodi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    profiles: ["app"]
+    build: { context: ., target: migrate }
+    environment:
+      DATABASE_URL: postgres://oloodi:oloodi@db:5432/oloodi
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    profiles: ["app"]
+    build: { context: ., target: api }
+    environment:
+      DATABASE_URL: postgres://oloodi:oloodi@db:5432/oloodi
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "4000:4000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      target: web
+      args:
+        # The browser talks to the API through the published host port.
+        NEXT_PUBLIC_API_URL: http://localhost:4000
+    environment:
+      # Server Components talk to the API over the Compose network.
+      API_URL: http://api:4000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:

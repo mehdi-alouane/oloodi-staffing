@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AssignmentStatus {
+  invited
+  accepted
+  declined
+  cancelled
+  checked_in
+  checked_out
+
+  @@map("assignment_status")
+}
+
+enum ActorType {
+  manager
+  worker
+  system
+
+  @@map("actor_type")
+}
+
+model Shift {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String
+  location  String
+  role      String
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(3)
+  /// Number of workers needed. CHECK (capacity > 0) is added in the migration.
+  capacity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignments ShiftAssignment[]
+  events      ShiftEvent[]
+
+  @@map("shifts")
+}
+
+model Worker {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  email     String   @unique
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignments ShiftAssignment[]
+
+  @@map("workers")
+}
+
+model ShiftAssignment {
+  id           String           @id @default(uuid()) @db.Uuid
+  shiftId      String           @map("shift_id") @db.Uuid
+  workerId     String           @map("worker_id") @db.Uuid
+  status       AssignmentStatus
+  invitedAt    DateTime         @map("invited_at") @db.Timestamptz(3)
+  respondedAt  DateTime?        @map("responded_at") @db.Timestamptz(3)
+  cancelledAt  DateTime?        @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy  ActorType?       @map("cancelled_by")
+  checkedInAt  DateTime?        @map("checked_in_at") @db.Timestamptz(3)
+  checkedOutAt DateTime?        @map("checked_out_at") @db.Timestamptz(3)
+  /// Incremented on every transition.
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  shift  Shift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  worker Worker       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  events ShiftEvent[]
+
+  @@unique([shiftId, workerId])
+  @@index([shiftId, status])
+  @@map("shift_assignments")
+}
+
+/// Append-only log of everything that happened to a shift.
+/// The autoincrement id doubles as the SSE event id used for replay on reconnect.
+model ShiftEvent {
+  id           BigInt    @id @default(autoincrement())
+  shiftId      String    @map("shift_id") @db.Uuid
+  assignmentId String?   @map("assignment_id") @db.Uuid
+  type         String
+  actor        ActorType
+  payload      Json      @default("{}")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  shift      Shift            @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  assignment ShiftAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+
+  @@index([shiftId, id])
+  @@map("shift_events")
+}
