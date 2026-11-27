@@ -15,8 +15,9 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ConnectionBanner } from "@/components/shared/connection-banner";
 import { LiveIndicator } from "@/components/shared/live-indicator";
 import { directionsUrl } from "@/lib/directions";
@@ -38,18 +39,22 @@ import {
 } from "@oloodi/shared";
 import { shiftApi } from "@/features/shifts/api-client";
 import { useNow, useShiftMutation, useShiftSnapshot, useShiftStream } from "@/features/shifts/hooks";
-import { useConfirm } from "@/lib/use-confirm";
 import { cn } from "@/lib/utils";
 
 /** Actions that give up a spot: ask before doing them. */
-const CONFIRM: Partial<Record<AssignmentTransition, { prompt: string; yes: string }>> = {
+type ConfirmableAction = Extract<AssignmentTransition, "decline" | "cancel">;
+const CONFIRM: Record<ConfirmableAction, { title: string; description: string; yes: string; no: string }> = {
   decline: {
-    prompt: "Decline this shift? Only your manager can invite you again.",
-    yes: "Yes, decline",
+    title: "Decline this shift?",
+    description: "Only your manager can invite you again.",
+    yes: "Decline shift",
+    no: "Keep invitation",
   },
   cancel: {
-    prompt: "Give up your spot? Someone else may take it, and only your manager can rebook you.",
-    yes: "Yes, give up my spot",
+    title: "Give up your spot?",
+    description: "Someone else may take it, and only your manager can rebook you.",
+    yes: "Give up my spot",
+    no: "Keep my spot",
   },
 };
 
@@ -217,10 +222,15 @@ export function WorkerShiftView({
       ),
     (action) => SUCCESS[action],
   );
-  const confirm = useConfirm<AssignmentTransition>(8_000);
-  // A pending confirmation belongs to the state it was asked in.
-  const resetConfirm = confirm.reset;
-  useEffect(() => resetConfirm(), [status, resetConfirm]);
+  // Which action the dialog is about; kept while it animates closed so its text doesn't vanish.
+  const [dialog, setDialog] = useState<{ action: ConfirmableAction; open: boolean } | null>(null);
+  const closeDialog = () => setDialog((d) => d && { ...d, open: false });
+  // A confirmation belongs to the state it was asked in: close it if the status changes underneath.
+  const [askedIn, setAskedIn] = useState(status);
+  if (askedIn !== status) {
+    setAskedIn(status);
+    if (dialog?.open) setDialog({ ...dialog, open: false });
+  }
 
   const refusal = (action: AssignmentTransition) =>
     whyNot(action, { shift: timing, status, actor: "worker", now })?.message ?? null;
@@ -258,7 +268,7 @@ export function WorkerShiftView({
   };
 
   /** Quiet secondary action ("Decline", "Can't make it"), confirmed before it runs. */
-  const secondary = (action: AssignmentTransition, label: string) => {
+  const secondary = (action: ConfirmableAction, label: string) => {
     const reason = refusal(action);
     return (
       <Button
@@ -266,15 +276,14 @@ export function WorkerShiftView({
         className="h-11 w-full text-muted-foreground"
         disabled={act.isPending || !!reason}
         title={reason ?? undefined}
-        onClick={() => confirm.request(action)}
+        onClick={() => setDialog({ action, open: true })}
       >
         {busy(action) ? "Working…" : label}
       </Button>
     );
   };
 
-  const pending = confirm.pending;
-  const ask = pending ? CONFIRM[pending] : undefined;
+  const ask = dialog ? CONFIRM[dialog.action] : null;
 
   // ----- The main panel for each state -----
   let panel: React.ReactNode;
@@ -519,37 +528,19 @@ export function WorkerShiftView({
 
         <ConnectionBanner status={streamStatus} />
 
+        <ConfirmDialog
+          open={!!dialog?.open}
+          onOpenChange={(open) => !open && closeDialog()}
+          title={ask?.title}
+          description={ask?.description}
+          confirmLabel={ask?.yes ?? ""}
+          cancelLabel={ask?.no}
+          icon={<AlertTriangle />}
+          onConfirm={() => dialog && act.mutate(dialog.action)}
+        />
+
         <section aria-live="polite" data-testid="status-hero" data-status={status ?? "none"}>
-          {pending && ask ? (
-            <div
-              className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4"
-              data-testid="confirm-action"
-            >
-              <p className="font-medium">{ask.prompt}</p>
-              <Button
-                size="lg"
-                variant="destructive"
-                className="h-12 w-full rounded-full text-base"
-                disabled={act.isPending}
-                onClick={() => {
-                  confirm.reset();
-                  act.mutate(pending);
-                }}
-              >
-                {ask.yes}
-              </Button>
-              <Button
-                size="lg"
-                variant="ghost"
-                className="h-12 w-full rounded-full text-base"
-                onClick={confirm.reset}
-              >
-                Keep it
-              </Button>
-            </div>
-          ) : (
-            panel
-          )}
+          {panel}
         </section>
 
         {status && status !== "declined" && status !== "cancelled" && <Progress status={status} />}

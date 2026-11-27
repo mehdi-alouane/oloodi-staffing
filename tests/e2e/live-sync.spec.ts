@@ -127,8 +127,10 @@ test("the dashboard catches up on changes made while it was disconnected", async
 
   // Declining gives up the spot, so it asks first.
   await worker.getByRole("button", { name: "Decline" }).click();
-  await expect(worker.getByTestId("confirm-action")).toBeVisible();
-  await worker.getByRole("button", { name: "Yes, decline" }).click();
+  const dialog = worker.getByRole("alertdialog", { name: "Decline this shift?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Decline shift" }).click();
+  await expect(dialog).toBeHidden();
   await expect(worker.getByTestId("status-hero")).toHaveAttribute("data-status", "declined");
 
   // The manager reconnects with Last-Event-ID and receives the missed event.
@@ -156,9 +158,14 @@ test("the manager can filter the roster and must confirm a removal", async ({ pa
   await expect(row(WORKERS.sofia)).toBeHidden();
   await page.getByTestId("roster-search").fill("");
 
-  // Withdrawing takes two clicks.
+  // Withdrawing asks first; "Keep" backs out without changing anything.
+  const dialog = page.getByRole("alertdialog", { name: "Withdraw Sofia Rossi’s invitation?" });
   await row(WORKERS.sofia).getByRole("button", { name: "Withdraw" }).click();
+  await dialog.getByRole("button", { name: "Keep" }).click();
+  await expect(dialog).toBeHidden();
   await expect(rowStatus(page, WORKERS.sofia)).toHaveAttribute("data-status", "invited");
-  await row(WORKERS.sofia).getByRole("button", { name: "Confirm withdraw" }).click();
+
+  await row(WORKERS.sofia).getByRole("button", { name: "Withdraw" }).click();
+  await dialog.getByRole("button", { name: "Withdraw invitation" }).click();
   await expect(rowStatus(page, WORKERS.sofia)).toHaveAttribute("data-status", "cancelled");
 });

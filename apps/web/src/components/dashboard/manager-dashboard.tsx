@@ -10,6 +10,7 @@ import {
   Phone,
   Search,
   UserPlus,
+  UserX,
   Users,
   X,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/shared/activity-feed";
 import { Avatar, AvatarStack } from "@/components/shared/avatar";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ConnectionBanner } from "@/components/shared/connection-banner";
 import { LiveIndicator } from "@/components/shared/live-indicator";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -54,7 +56,6 @@ import {
   type ShiftEventDTO,
   type ShiftSnapshot,
 } from "@oloodi/shared";
-import { useConfirm } from "@/lib/use-confirm";
 import { cn } from "@/lib/utils";
 import { StatsGrid, type RosterFilter } from "./stats-grid";
 
@@ -219,7 +220,9 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
 
   const [filter, setFilter] = useState<RosterFilter | null>(null);
   const [query, setQuery] = useState("");
-  const confirmRemove = useConfirm<string>();
+  // Worker the remove/withdraw dialog is about; kept while it animates closed.
+  const [removing, setRemoving] = useState<{ entry: RosterEntry; open: boolean } | null>(null);
+  const removingInvite = removing?.entry.assignment?.status === "invited";
 
   const sortedRoster = useMemo(
     () =>
@@ -291,32 +294,17 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
             {status ? "Re-invite" : "Invite"}
           </Button>
         )}
-        {canCancel &&
-          (confirmRemove.pending === entry.worker.id ? (
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={busy}
-              onClick={() => {
-                confirmRemove.reset();
-                cancel.mutate(entry);
-              }}
-            >
-              <X />
-              {status === "invited" ? "Confirm withdraw" : "Confirm remove"}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              title="Click again to confirm"
-              onClick={() => confirmRemove.request(entry.worker.id)}
-            >
-              <X />
-              {status === "invited" ? "Withdraw" : "Remove"}
-            </Button>
-          ))}
+        {canCancel && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => setRemoving({ entry, open: true })}
+          >
+            <X />
+            {status === "invited" ? "Withdraw" : "Remove"}
+          </Button>
+        )}
         <Link
           href={`/worker/shifts/${shift.id}?worker=${entry.worker.id}`}
           target="_blank"
@@ -388,6 +376,26 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
       </header>
 
       <ConnectionBanner status={streamStatus} />
+
+      <ConfirmDialog
+        open={!!removing?.open}
+        onOpenChange={(open) => !open && setRemoving((r) => r && { ...r, open: false })}
+        icon={<UserX />}
+        title={
+          removing &&
+          (removingInvite
+            ? `Withdraw ${removing.entry.worker.name}’s invitation?`
+            : `Remove ${removing.entry.worker.name} from this shift?`)
+        }
+        description={
+          removingInvite
+            ? "They won’t be able to accept it anymore. You can invite them again later."
+            : "Their spot opens up for someone else. You can invite them again later."
+        }
+        confirmLabel={removingInvite ? "Withdraw invitation" : "Remove from shift"}
+        cancelLabel="Keep"
+        onConfirm={() => removing && cancel.mutate(removing.entry)}
+      />
 
       {/* Needs attention: late workers, with one-tap contact */}
       {lateWorkers.length > 0 && (
