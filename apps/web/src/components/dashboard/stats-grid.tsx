@@ -37,7 +37,7 @@ function Stat({
       data-testid={testId ? `${testId}-filter` : undefined}
       onClick={() => onSelect?.(pressed ? null : filter)}
       className={cn(
-        "rounded-xl border bg-card p-4 text-left transition-colors outline-none hover:border-foreground/30 focus-visible:ring-3 focus-visible:ring-ring/50",
+        "min-w-[42%] shrink-0 snap-start rounded-xl border bg-card p-4 text-left sm:min-w-[30%] md:min-w-0 transition-colors outline-none hover:border-foreground/30 focus-visible:ring-3 focus-visible:ring-ring/50",
         tone === "warning" && "border-orange-300 bg-orange-50 dark:border-orange-500/40 dark:bg-orange-500/10",
         pressed && "border-primary ring-2 ring-primary/30",
       )}
@@ -63,7 +63,7 @@ export function StatsGrid({
 }) {
   const shared = { active: filter, onSelect: onFilter };
   return (
-    <section aria-label="Shift statistics" className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <section aria-label="Shift statistics" className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 md:grid md:grid-cols-5 md:overflow-visible md:pb-0">
       <Stat
         label="Positions filled"
         filter="filled"

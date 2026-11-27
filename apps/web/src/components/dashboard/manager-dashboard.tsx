@@ -1,12 +1,24 @@
 "use client";
 
-import { ExternalLink, Search, UserPlus, Users, X } from "lucide-react";
+import {
+  AlertTriangle,
+  BriefcaseBusiness,
+  Clock,
+  ExternalLink,
+  MapPin,
+  MessageSquare,
+  Phone,
+  Search,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/shared/activity-feed";
+import { Avatar, AvatarStack } from "@/components/shared/avatar";
 import { ConnectionBanner } from "@/components/shared/connection-banner";
 import { LiveIndicator } from "@/components/shared/live-indicator";
-import { ShiftHeader } from "@/components/shared/shift-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,11 +39,15 @@ import {
   useShiftStream,
 } from "@/features/shifts/hooks";
 import {
+  formatCountdown,
+  formatMinutes,
   formatRelative,
+  formatShiftRange,
   isLate,
   whyNot,
   type AssignmentStatus,
   type RosterEntry,
+  type ShiftTiming,
   type ShiftEventDTO,
   type ShiftSnapshot,
 } from "@oloodi/shared";
@@ -76,6 +92,48 @@ function matchesFilter(
     case "dropped":
       return status === "declined" || status === "cancelled";
   }
+}
+
+/** Presence dot on a worker's avatar. */
+const DOT: Partial<Record<AssignmentStatus, string>> = {
+  checked_in: "bg-emerald-500",
+  accepted: "bg-sky-500",
+  invited: "bg-amber-400",
+};
+
+function timeContext(timing: ShiftTiming, now: Date): string {
+  if (now < timing.startsAt) return `Starts in ${formatCountdown(timing.startsAt.toISOString(), now)}`;
+  if (now < timing.endsAt) return `Live now · ends in ${formatCountdown(timing.endsAt.toISOString(), now)}`;
+  return "Ended";
+}
+
+function ContactButtons({ entry, compact }: { entry: RosterEntry; compact?: boolean }) {
+  const { phone, name } = entry.worker;
+  if (!phone) return null;
+  const tel = phone.replace(/[^+\d]/g, "");
+  const size = compact ? "icon-sm" : "sm";
+  return (
+    <>
+      <a
+        href={`tel:${tel}`}
+        aria-label={`Call ${name}`}
+        title={`Call ${phone}`}
+        className={buttonVariants({ size, variant: "outline" })}
+      >
+        <Phone />
+        {!compact && "Call"}
+      </a>
+      <a
+        href={`sms:${tel}`}
+        aria-label={`Text ${name}`}
+        title={`Text ${phone}`}
+        className={buttonVariants({ size, variant: "outline" })}
+      >
+        <MessageSquare />
+        {!compact && "Text"}
+      </a>
+    </>
+  );
 }
 
 function lastActivity(entry: RosterEntry): string | null {
@@ -168,20 +226,160 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
     });
   }, [sortedRoster, filter, query, timing, now]);
 
+
   const pendingWorkerId =
     (invite.isPending && invite.variables?.worker.id) ||
     (cancel.isPending && cancel.variables?.worker.id) ||
     null;
 
+  const lateWorkers = roster.filter(
+    (r) => r.assignment && isLate(timing, r.assignment.status, now),
+  );
+  const onSite = roster.filter((r) => r.assignment?.status === "checked_in").map((r) => r.worker);
+  const lateBy = formatMinutes(
+    Math.max(0, Math.floor((now.getTime() - timing.startsAt.getTime()) / 60_000)),
+  );
+
+  /** Per-worker actions, shared by the desktop table and the mobile cards. */
+  const actionsFor = (entry: RosterEntry) => {
+    const status = entry.assignment?.status ?? null;
+    const inviteRefusal = whyNot("invite", { shift: timing, status, actor: "manager", now });
+    const canCancel = !whyNot("cancel", { shift: timing, status, actor: "manager", now });
+    const busy = pendingWorkerId === entry.worker.id;
+    const full = stats.openSlots === 0;
+    const booked = status === "accepted" || status === "checked_in";
+    return (
+      <>
+        {booked && <ContactButtons entry={entry} compact />}
+        {!inviteRefusal && (
+          <Button
+            size="sm"
+            variant={full ? "outline" : "default"}
+            disabled={busy}
+            onClick={() => invite.mutate(entry)}
+            title={full ? "All positions are filled; they can accept only if a spot opens." : undefined}
+          >
+            <UserPlus />
+            {status ? "Re-invite" : "Invite"}
+          </Button>
+        )}
+        {canCancel &&
+          (confirmRemove.pending === entry.worker.id ? (
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => {
+                confirmRemove.reset();
+                cancel.mutate(entry);
+              }}
+            >
+              <X />
+              {status === "invited" ? "Confirm withdraw" : "Confirm remove"}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              title="Click again to confirm"
+              onClick={() => confirmRemove.request(entry.worker.id)}
+            >
+              <X />
+              {status === "invited" ? "Withdraw" : "Remove"}
+            </Button>
+          ))}
+        <Link
+          href={`/worker/shifts/${shift.id}?worker=${entry.worker.id}`}
+          target="_blank"
+          aria-label={`Open ${entry.worker.name}'s worker view`}
+          title="Open worker view"
+          className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
+        >
+          <ExternalLink />
+        </Link>
+      </>
+    );
+  };
+
+  const flashClass = (workerId: string) =>
+    flash.workers.has(workerId) && "bg-amber-100/70 dark:bg-amber-500/15";
+
   return (
-    <div className="space-y-8">
-      <ShiftHeader
-        shift={shift}
-        eyebrow="Manager dashboard"
-        aside={<LiveIndicator status={streamStatus} />}
-      />
+    <div className="space-y-6">
+      {/* Dispatch header */}
+      <header className="flex flex-col gap-4 rounded-3xl bg-primary p-5 text-primary-foreground sm:flex-row sm:items-end sm:justify-between sm:p-6">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold tracking-wider uppercase opacity-70">
+              Manager dashboard
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-2.5 py-0.5 text-xs font-medium">
+              <Clock className="size-3.5" aria-hidden />
+              {timeContext(timing, now)}
+            </span>
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{shift.title}</h1>
+          <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm opacity-80">
+            <div className="flex items-center gap-1.5">
+              <dt className="sr-only">When</dt>
+              <Clock className="size-4" aria-hidden />
+              <dd>{formatShiftRange(shift.startsAt, shift.endsAt)}</dd>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <dt className="sr-only">Where</dt>
+              <MapPin className="size-4" aria-hidden />
+              <dd>{shift.location}</dd>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <dt className="sr-only">Role</dt>
+              <BriefcaseBusiness className="size-4" aria-hidden />
+              <dd>
+                {shift.role} · {shift.capacity} positions
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end">
+          <LiveIndicator status={streamStatus} />
+          {onSite.length > 0 && (
+            <div className="flex items-center gap-2 text-xs">
+              <AvatarStack people={onSite} label="On site now" />
+              <span className="opacity-80">{onSite.length} on site</span>
+            </div>
+          )}
+        </div>
+      </header>
 
       <ConnectionBanner status={streamStatus} />
+
+      {/* Needs attention: late workers, with one-tap contact */}
+      {lateWorkers.length > 0 && (
+        <section
+          className="rounded-2xl border border-orange-300 bg-orange-50 p-4 dark:border-orange-500/40 dark:bg-orange-500/10"
+          aria-labelledby="late-heading"
+          data-testid="late-alert"
+        >
+          <h2 id="late-heading" className="flex items-center gap-2 font-semibold text-orange-950 dark:text-orange-100">
+            <AlertTriangle className="size-4" aria-hidden />
+            {lateWorkers.length === 1
+              ? "1 worker hasn’t checked in"
+              : `${lateWorkers.length} workers haven’t checked in`}
+            <span className="font-normal opacity-70">· shift started {lateBy} ago</span>
+          </h2>
+          <ul className="mt-3 divide-y divide-orange-200 dark:divide-orange-500/20">
+            {lateWorkers.map((r) => (
+              <li key={r.worker.id} className="flex flex-wrap items-center gap-3 py-2">
+                <Avatar id={r.worker.id} name={r.worker.name} size="sm" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.worker.name}</span>
+                <div className="flex gap-1.5">
+                  <ContactButtons entry={r} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <StatsGrid stats={stats} filter={filter} onFilter={setFilter} />
 
@@ -199,7 +397,7 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                   inviteAllRefusal?.message ??
                   (uninvitedCount === 0
                     ? "Everyone has been invited. Re-invite people individually."
-                    : "Invite every worker who hasn’t been invited yet")
+                    : `Invite every worker who hasn’t been invited yet (${stats.openSlots} open ${stats.openSlots === 1 ? "spot" : "spots"})`)
                 }
                 onClick={() => inviteAll.mutate(undefined)}
               >
@@ -225,7 +423,7 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search workers by name or email"
                   aria-label="Search workers"
-                  className="pl-8"
+                  className="h-9 rounded-full pl-8"
                   data-testid="roster-search"
                 />
               </div>
@@ -233,6 +431,7 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                 <Button
                   size="sm"
                   variant="secondary"
+                  className="rounded-full"
                   onClick={() => setFilter(null)}
                   data-testid="clear-filter"
                 >
@@ -241,128 +440,105 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                 </Button>
               )}
             </div>
-            <Table data-testid="roster">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-4">Worker</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="hidden md:table-cell">Updated</TableHead>
-                  <TableHead className="pr-4 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visibleRoster.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
-                      No workers match.{" "}
-                      <button
-                        type="button"
-                        className="underline underline-offset-4 hover:text-foreground"
-                        onClick={() => {
-                          setFilter(null);
-                          setQuery("");
-                        }}
-                      >
-                        Show everyone
-                      </button>
-                    </TableCell>
-                  </TableRow>
-                )}
-                {visibleRoster.map((entry) => {
-                  const status = entry.assignment?.status ?? null;
-                  const updated = lastActivity(entry);
-                  const inviteRefusal = whyNot("invite", {
-                    shift: timing,
-                    status,
-                    actor: "manager",
-                    now,
-                  });
-                  const canCancel =
-                    !whyNot("cancel", { shift: timing, status, actor: "manager", now });
-                  const busy = pendingWorkerId === entry.worker.id;
-                  const full = stats.openSlots === 0;
 
-                  return (
-                    <TableRow
-                      key={entry.worker.id}
-                      data-testid={`roster-row-${entry.worker.id}`}
-                      className={cn(
-                        "transition-colors duration-1000",
-                        flash.workers.has(entry.worker.id) && "bg-amber-100/70 dark:bg-amber-500/15",
-                      )}
-                    >
-                      <TableCell className="pl-4">
-                        <div className="font-medium">{entry.worker.name}</div>
-                        <div className="text-xs text-muted-foreground">{entry.worker.email}</div>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
-                      </TableCell>
-                      <TableCell className="hidden text-sm text-muted-foreground tabular-nums md:table-cell">
-                        {updated ? formatRelative(updated, now) : "—"}
-                      </TableCell>
-                      <TableCell className="pr-4">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {!inviteRefusal && (
-                            <Button
-                              size="sm"
-                              variant={full ? "outline" : "default"}
-                              disabled={busy}
-                              onClick={() => invite.mutate(entry)}
-                              title={full ? "All positions are filled; they can accept only if a spot opens." : undefined}
-                            >
-                              <UserPlus />
-                              {status ? "Re-invite" : "Invite"}
-                            </Button>
-                          )}
-                          {canCancel &&
-                            (confirmRemove.pending === entry.worker.id ? (
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                disabled={busy}
-                                onClick={() => {
-                                  confirmRemove.reset();
-                                  cancel.mutate(entry);
-                                }}
-                              >
-                                <X />
-                                {status === "invited" ? "Confirm withdraw" : "Confirm remove"}
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={busy}
-                                title="Click again to confirm"
-                                onClick={() => confirmRemove.request(entry.worker.id)}
-                              >
-                                <X />
-                                {status === "invited" ? "Withdraw" : "Remove"}
-                              </Button>
-                            ))}
-                          <Link
-                            href={`/worker/shifts/${shift.id}?worker=${entry.worker.id}`}
-                            target="_blank"
-                            aria-label={`Open ${entry.worker.name}'s worker view`}
-                            title="Open worker view"
-                            className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
-                          >
-                            <ExternalLink />
-                          </Link>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            {visibleRoster.length === 0 && (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No workers match.{" "}
+                <button
+                  type="button"
+                  className="underline underline-offset-4 hover:text-foreground"
+                  onClick={() => {
+                    setFilter(null);
+                    setQuery("");
+                  }}
+                >
+                  Show everyone
+                </button>
+              </p>
+            )}
+
+            {/* Phones: one card per worker */}
+            <ul className="divide-y md:hidden">
+              {visibleRoster.map((entry) => {
+                const status = entry.assignment?.status ?? null;
+                const updated = lastActivity(entry);
+                return (
+                  <li
+                    key={entry.worker.id}
+                    data-testid={`roster-card-${entry.worker.id}`}
+                    className={cn("space-y-3 px-4 py-3 transition-colors duration-1000", flashClass(entry.worker.id))}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Avatar id={entry.worker.id} name={entry.worker.name} dot={status ? DOT[status] : undefined} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{entry.worker.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {updated ? formatRelative(updated, now) : "Not invited"}
+                        </p>
+                      </div>
+                      <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">{actionsFor(entry)}</div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Larger screens: table */}
+            {visibleRoster.length > 0 && (
+              <Table data-testid="roster" className="hidden md:table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">Worker</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="hidden lg:table-cell">Updated</TableHead>
+                    <TableHead className="pr-4 text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visibleRoster.map((entry) => {
+                    const status = entry.assignment?.status ?? null;
+                    const updated = lastActivity(entry);
+                    return (
+                      <TableRow
+                        key={entry.worker.id}
+                        data-testid={`roster-row-${entry.worker.id}`}
+                        className={cn("transition-colors duration-1000", flashClass(entry.worker.id))}
+                      >
+                        <TableCell className="pl-4">
+                          <div className="flex items-center gap-3">
+                            <Avatar
+                              id={entry.worker.id}
+                              name={entry.worker.name}
+                              dot={status ? DOT[status] : undefined}
+                            />
+                            <div className="min-w-0">
+                              <div className="font-medium">{entry.worker.name}</div>
+                              <div className="text-xs text-muted-foreground">{entry.worker.email}</div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
+                        </TableCell>
+                        <TableCell className="hidden text-sm text-muted-foreground tabular-nums lg:table-cell">
+                          {updated ? formatRelative(updated, now) : "—"}
+                        </TableCell>
+                        <TableCell className="pr-4">
+                          <div className="flex items-center justify-end gap-1.5">{actionsFor(entry)}</div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
           </CardContent>
         </Card>
 
         <Card className="self-start">
           <CardHeader>
-            <CardTitle>Activity</CardTitle>
+            <CardTitle>Live activity</CardTitle>
           </CardHeader>
           <CardContent>
             <ActivityFeed events={recentEvents} now={now} highlightIds={flash.events} />

@@ -32,6 +32,7 @@ test("worker actions show up on the manager dashboard without a reload", async (
   await expect(manager.getByTestId("stat-checked-in")).toHaveText("1");
   await expect(manager.getByTestId("activity-feed")).toContainText("Sofia Rossi checked in");
 
+  await expect(worker.getByTestId("on-shift-timer")).toBeVisible();
   await worker.getByRole("button", { name: "Check out" }).click();
   await expect(rowStatus(manager, WORKERS.sofia)).toHaveAttribute("data-status", "checked_out");
 });
@@ -118,7 +119,7 @@ test("the dashboard catches up on changes made while it was disconnected", async
 
   // Declining gives up the spot, so it asks first.
   await worker.getByRole("button", { name: "Decline" }).click();
-  await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "invited");
+  await expect(worker.getByTestId("confirm-action")).toBeVisible();
   await worker.getByRole("button", { name: "Yes, decline" }).click();
   await expect(worker.getByTestId("status-badge")).toHaveAttribute("data-status", "declined");
 
