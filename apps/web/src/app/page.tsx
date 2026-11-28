@@ -1,23 +1,34 @@
-import { formatShiftRange } from "@oloodi/shared";
-import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { CalendarX2 } from "lucide-react";
+import { connection } from "next/server";
 import { Suspense } from "react";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ShiftCards } from "@/components/shared/shift-cards";
 import { fetchShifts } from "@/lib/api/server";
 
 export default function HomePage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Shifts</h1>
-        <p className="text-sm text-muted-foreground">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Shifts</h1>
+        <p className="max-w-prose text-sm text-muted-foreground">
           Open the manager dashboard and a worker view side by side to watch changes sync live.
         </p>
       </div>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading shifts…</p>}>
+      <Suspense fallback={<ShiftListSkeleton />}>
         <ShiftList />
       </Suspense>
+    </div>
+  );
+}
+
+function ShiftListSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading shifts">
+      <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+      <div className="grid gap-4 md:grid-cols-2">
+        {Array.from({ length: 2 }, (_, i) => (
+          <div key={i} className="h-56 animate-pulse rounded-2xl bg-muted" />
+        ))}
+      </div>
     </div>
   );
 }
@@ -26,36 +37,18 @@ async function ShiftList() {
   const shifts = await fetchShifts();
   if (shifts.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        No shifts yet. Run <code>npm run db:seed</code> to load demo data.
-      </p>
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-14 text-center">
+        <CalendarX2 className="size-8 text-muted-foreground" aria-hidden />
+        <div className="space-y-1">
+          <p className="font-medium">No shifts yet</p>
+          <p className="text-sm text-muted-foreground">
+            Run <code className="rounded bg-muted px-1.5 py-0.5 text-xs">npm run db:seed</code> to load demo data.
+          </p>
+        </div>
+      </div>
     );
   }
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {shifts.map((shift) => (
-        <Card key={shift.id}>
-          <CardHeader>
-            <CardTitle>{shift.title}</CardTitle>
-            <CardDescription>
-              {formatShiftRange(shift.startsAt, shift.endsAt)} · {shift.location}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm tabular-nums">
-              <strong>{shift.filled}</strong> / {shift.capacity} filled
-            </span>
-            <div className="flex gap-2">
-              <Link href={`/worker/shifts/${shift.id}`} className={buttonVariants({ variant: "outline" })}>
-                Worker view
-              </Link>
-              <Link href={`/manager/shifts/${shift.id}`} className={buttonVariants()}>
-                Manage <ArrowRight />
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
+  // Request-time clock for the live/upcoming countdowns (not part of the prerendered shell).
+  await connection();
+  return <ShiftCards shifts={shifts} serverTime={new Date().toISOString()} />;
 }
