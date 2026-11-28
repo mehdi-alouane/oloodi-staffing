@@ -5,9 +5,11 @@ cancel, check in and check out. **Every screen updates live, with no refresh.**
 
 ![Manager dashboard](docs/screenshots/manager-dashboard.png)
 
-| Worker: invitation | Worker: confirmed |
-| --- | --- |
-| <img src="docs/screenshots/worker-invited.png" width="300" alt="Worker invitation"> | <img src="docs/screenshots/worker-confirmed.png" width="300" alt="Worker confirmed"> |
+![Shifts overview](docs/screenshots/shifts.png)
+
+| Worker: who are you? | Worker: invitation | Worker: confirmed |
+| --- | --- | --- |
+| <img src="docs/screenshots/worker-picker.png" width="260" alt="Worker picker"> | <img src="docs/screenshots/worker-invited.png" width="260" alt="Worker invitation"> | <img src="docs/screenshots/worker-confirmed.png" width="260" alt="Worker confirmed"> |
 
 ## Highlights
 
