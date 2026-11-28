@@ -46,7 +46,7 @@ function context(entry: RosterEntry, timing: ShiftTiming, now: Date): string {
   if (!a) return "No invitation yet";
   switch (a.status) {
     case "invited":
-      return `Offer sent ${formatRelative(a.invitedAt, now)} · needs an answer`;
+      return `Offer sent ${formatRelative(a.invitedAt, now)}`;
     case "accepted":
       return isLate(timing, a.status, now)
         ? `Shift started ${formatRelative(timing.startsAt.toISOString(), now)} · not checked in`
