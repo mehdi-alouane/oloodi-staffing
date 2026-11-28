@@ -3,6 +3,7 @@
 import { ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Avatar } from "@/components/shared/avatar";
 import { ConnectionBanner } from "@/components/shared/connection-banner";
 import { LiveIndicator } from "@/components/shared/live-indicator";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -32,10 +33,12 @@ const GROUPS: { key: GroupKey; title: string; statuses: (AssignmentStatus | null
   { key: "out", title: "Not on this shift", statuses: [null, "declined", "cancelled"] },
 ];
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
+/** Presence dot on the avatar, same colours as the manager roster. */
+const DOT: Partial<Record<AssignmentStatus, string>> = {
+  checked_in: "bg-emerald-500",
+  accepted: "bg-sky-500",
+  invited: "bg-amber-400",
+};
 
 /** One line of context under the name, so the list says more than the badge does. */
 function context(entry: RosterEntry, timing: ShiftTiming, now: Date): string {
@@ -83,21 +86,12 @@ function WorkerRow({
           "hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
         )}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "relative grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold",
-            muted ? "bg-muted text-muted-foreground" : "bg-foreground text-background",
-          )}
-        >
-          {initials(entry.worker.name)}
-          {status === "invited" && (
-            <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-amber-400 ring-2 ring-card" />
-          )}
-          {status === "checked_in" && (
-            <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-emerald-500 ring-2 ring-card" />
-          )}
-        </span>
+        <Avatar
+          id={entry.worker.id}
+          name={entry.worker.name}
+          dot={status ? DOT[status] : undefined}
+          className={cn(muted && "opacity-50 grayscale")}
+        />
         <span className="min-w-0 flex-1">
           <span className={cn("block truncate font-medium", muted && "text-muted-foreground")}>
             {entry.worker.name}

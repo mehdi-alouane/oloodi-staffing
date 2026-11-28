@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/shared/activity-feed";
 import { Avatar, AvatarStack } from "@/components/shared/avatar";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -62,11 +62,18 @@ import { StatsGrid, type RosterFilter } from "./stats-grid";
 const ROSTER_ORDER: (AssignmentStatus | null)[] = [
   "checked_in",
   "accepted",
-  "invited",
   "checked_out",
+  "invited",
   "declined",
   "cancelled",
   null,
+];
+
+/** Roster sections, in ROSTER_ORDER: who is working, who still has to answer, everyone else. */
+const GROUPS: { key: string; title: string; statuses: (AssignmentStatus | null)[] }[] = [
+  { key: "booked", title: "On this shift", statuses: ["checked_in", "accepted", "checked_out"] },
+  { key: "pending", title: "Awaiting reply", statuses: ["invited"] },
+  { key: "out", title: "Not on this shift", statuses: ["declined", "cancelled", null] },
 ];
 
 const HIGHLIGHT_MS = 2_500;
@@ -162,6 +169,22 @@ function lastActivity(entry: RosterEntry): string | null {
   return a.checkedOutAt ?? a.checkedInAt ?? a.cancelledAt ?? a.respondedAt ?? a.invitedAt;
 }
 
+function GroupHeading({ title, count, bare }: { title: string; count: number; bare?: boolean }) {
+  return (
+    <h3
+      className={cn(
+        "flex items-center gap-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase",
+        !bare && "bg-muted/40 px-4 py-1.5",
+      )}
+    >
+      {title}
+      <span className="rounded-full bg-background px-1.5 py-px text-[10px] tabular-nums ring-1 ring-border">
+        {count}
+      </span>
+    </h3>
+  );
+}
+
 export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSnapshot }) {
   const { data } = useShiftSnapshot(initialSnapshot);
   const { shift, stats, roster, recentEvents } = data;
@@ -224,15 +247,16 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
   const [removing, setRemoving] = useState<{ entry: RosterEntry; open: boolean } | null>(null);
   const removingInvite = removing?.entry.assignment?.status === "invited";
 
-  const sortedRoster = useMemo(
-    () =>
-      [...roster].sort(
-        (a, b) =>
-          ROSTER_ORDER.indexOf(a.assignment?.status ?? null) -
-          ROSTER_ORDER.indexOf(b.assignment?.status ?? null),
-      ),
-    [roster],
-  );
+  const sortedRoster = useMemo(() => {
+    const late = (r: RosterEntry) => (r.assignment && isLate(timing, r.assignment.status, now) ? 0 : 1);
+    return [...roster].sort(
+      (a, b) =>
+        ROSTER_ORDER.indexOf(a.assignment?.status ?? null) -
+          ROSTER_ORDER.indexOf(b.assignment?.status ?? null) ||
+        late(a) - late(b) ||
+        a.worker.name.localeCompare(b.worker.name),
+    );
+  }, [roster, timing, now]);
 
   const visibleRoster = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -248,6 +272,10 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
     });
   }, [sortedRoster, filter, query, timing, now]);
 
+  const groupedRoster = GROUPS.map((g) => ({
+    ...g,
+    entries: visibleRoster.filter((r) => g.statuses.includes(r.assignment?.status ?? null)),
+  })).filter((g) => g.entries.length > 0);
 
   const pendingWorkerId =
     (invite.isPending && invite.variables?.worker.id) ||
@@ -298,6 +326,7 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
           <Button
             size="sm"
             variant="ghost"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             disabled={busy}
             onClick={() => setRemoving({ entry, open: true })}
           >
@@ -427,7 +456,7 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
 
       <StatsGrid stats={stats} filter={filter} onFilter={setFilter} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <CardHeader>
             <CardTitle>Workers</CardTitle>
@@ -502,40 +531,47 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
             )}
 
             {/* Phones: one card per worker */}
-            <ul className="divide-y md:hidden">
-              {visibleRoster.map((entry) => {
-                const status = entry.assignment?.status ?? null;
-                const updated = lastActivity(entry);
-                return (
-                  <li
-                    key={entry.worker.id}
-                    data-testid={`roster-card-${entry.worker.id}`}
-                    className={cn("space-y-3 px-4 py-3 transition-colors duration-1000", flashClass(entry.worker.id))}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Avatar id={entry.worker.id} name={entry.worker.name} dot={status ? DOT[status] : undefined} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{entry.worker.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {updated ? formatRelative(updated, now) : "Not invited"}
-                          {entry.assignment?.checkedInAt && (
-                            <>
-                              {" · "}
-                              <span className="text-foreground">
-                                <Worked entry={entry} now={now} />
-                              </span>{" "}
-                              worked
-                            </>
-                          )}
-                        </p>
-                      </div>
-                      <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
-                    </div>
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">{actionsFor(entry)}</div>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="md:hidden">
+              {groupedRoster.map((g) => (
+                <section key={g.key} aria-label={g.title}>
+                  <GroupHeading title={g.title} count={g.entries.length} />
+                  <ul className="divide-y">
+                    {g.entries.map((entry) => {
+                      const status = entry.assignment?.status ?? null;
+                      const updated = lastActivity(entry);
+                      return (
+                        <li
+                          key={entry.worker.id}
+                          data-testid={`roster-card-${entry.worker.id}`}
+                          className={cn("space-y-3 px-4 py-3 transition-colors duration-1000", flashClass(entry.worker.id))}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Avatar id={entry.worker.id} name={entry.worker.name} dot={status ? DOT[status] : undefined} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium">{entry.worker.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {updated ? formatRelative(updated, now) : "Not invited"}
+                                {entry.assignment?.checkedInAt && (
+                                  <>
+                                    {" · "}
+                                    <span className="text-foreground">
+                                      <Worked entry={entry} now={now} />
+                                    </span>{" "}
+                                    worked
+                                  </>
+                                )}
+                              </p>
+                            </div>
+                            <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">{actionsFor(entry)}</div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
 
             {totalLabel && (
               <p className="px-4 text-right text-xs text-muted-foreground md:hidden">
@@ -556,43 +592,52 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {visibleRoster.map((entry) => {
-                    const status = entry.assignment?.status ?? null;
-                    const updated = lastActivity(entry);
-                    return (
-                      <TableRow
-                        key={entry.worker.id}
-                        data-testid={`roster-row-${entry.worker.id}`}
-                        className={cn("transition-colors duration-1000", flashClass(entry.worker.id))}
-                      >
-                        <TableCell className="pl-4">
-                          <div className="flex items-center gap-3">
-                            <Avatar
-                              id={entry.worker.id}
-                              name={entry.worker.name}
-                              dot={status ? DOT[status] : undefined}
-                            />
-                            <div className="min-w-0">
-                              <div className="font-medium">{entry.worker.name}</div>
-                              <div className="text-xs text-muted-foreground">{entry.worker.email}</div>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          <Worked entry={entry} now={now} />
-                        </TableCell>
-                        <TableCell className="hidden text-sm text-muted-foreground tabular-nums lg:table-cell">
-                          {updated ? formatRelative(updated, now) : "—"}
-                        </TableCell>
-                        <TableCell className="pr-4">
-                          <div className="flex items-center justify-end gap-1.5">{actionsFor(entry)}</div>
+                  {groupedRoster.map((g) => (
+                    <Fragment key={g.key}>
+                      <TableRow className="bg-muted/40 hover:bg-muted/40">
+                        <TableCell colSpan={5} className="py-1.5 pl-4">
+                          <GroupHeading title={g.title} count={g.entries.length} bare />
                         </TableCell>
                       </TableRow>
-                    );
-                  })}
+                      {g.entries.map((entry) => {
+                        const status = entry.assignment?.status ?? null;
+                        const updated = lastActivity(entry);
+                        return (
+                          <TableRow
+                            key={entry.worker.id}
+                            data-testid={`roster-row-${entry.worker.id}`}
+                            className={cn("transition-colors duration-1000", flashClass(entry.worker.id))}
+                          >
+                            <TableCell className="pl-4">
+                              <div className="flex items-center gap-3">
+                                <Avatar
+                                  id={entry.worker.id}
+                                  name={entry.worker.name}
+                                  dot={status ? DOT[status] : undefined}
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-medium">{entry.worker.name}</div>
+                                  <div className="text-xs text-muted-foreground">{entry.worker.email}</div>
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge status={status} late={!!status && isLate(timing, status, now)} />
+                            </TableCell>
+                            <TableCell className="text-sm">
+                              <Worked entry={entry} now={now} />
+                            </TableCell>
+                            <TableCell className="hidden text-sm text-muted-foreground tabular-nums lg:table-cell">
+                              {updated ? formatRelative(updated, now) : "—"}
+                            </TableCell>
+                            <TableCell className="pr-4">
+                              <div className="flex items-center justify-end gap-1.5">{actionsFor(entry)}</div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </Fragment>
+                  ))}
                 </TableBody>
                 {totalLabel && (
                   <TableFooter>
@@ -614,11 +659,14 @@ export function ManagerDashboard({ initialSnapshot }: { initialSnapshot: ShiftSn
           </CardContent>
         </Card>
 
-        <Card className="self-start">
+        <Card className="lg:sticky lg:top-6">
           <CardHeader>
             <CardTitle>Live activity</CardTitle>
+            <CardAction>
+              <span className="text-xs text-muted-foreground tabular-nums">{recentEvents.length} events</span>
+            </CardAction>
           </CardHeader>
-          <CardContent>
+          <CardContent className="max-h-[min(70vh,640px)] overflow-y-auto overscroll-contain">
             <ActivityFeed events={recentEvents} now={now} highlightIds={flash.events} />
           </CardContent>
         </Card>
