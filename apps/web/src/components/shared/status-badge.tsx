@@ -39,7 +39,16 @@ export function StatusBadge({
   className?: string;
 }) {
   if (!status) {
-    return <span className={cn("text-xs text-muted-foreground", className)}>Not invited</span>;
+    return (
+      <span
+        className={cn(
+          "inline-flex h-6 items-center rounded-full border border-dashed border-foreground/20 px-2.5 text-xs font-medium text-muted-foreground",
+          className,
+        )}
+      >
+        Not invited
+      </span>
+    );
   }
   const meta = STATUS_META[status];
   return (
