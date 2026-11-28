@@ -31,7 +31,7 @@ async function WorkerShift({ params, searchParams }: PageProps<"/worker/shifts/[
     return (
       <div className="space-y-6">
         <ShiftHeader shift={snapshot.shift} eyebrow="Worker view" />
-        <WorkerPicker shiftId={shiftId} roster={snapshot.roster} />
+        <WorkerPicker initialSnapshot={snapshot} />
       </div>
     );
   }
