@@ -142,9 +142,3 @@ Highlights:
 - **E2E.** Worker ↔ manager live sync both ways; the losing worker sees the shift fill up; the dashboard
   catches up after every live connection is cut. This uses a test-only `/__test__/drop-streams`
   route, enabled only by `ENABLE_TEST_ROUTES=true`.
-
-## Known limitations
-
-- No authentication. Worker identity is chosen on screen and sent as `workerId`.
-- Shifts and workers are seeded; there is no create or edit UI.
-- Times are displayed in `America/Toronto` (the demo venue's time zone).
