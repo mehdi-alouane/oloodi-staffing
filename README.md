@@ -58,35 +58,6 @@ npm run dev          # API on :4000 and web on :3000
 The demo shift starts 30 minutes after seeding, so check-in is already open.
 Run `npm run db:seed` any time to reset the data.
 
-## Project structure
-
-```
-oloodi-staffing/
-├── apps/
-│   ├── api/                    Express 5 + Prisma 7 REST API
-│   │   ├── prisma/             schema, migrations, seed
-│   │   ├── src/
-│   │   │   ├── config/         env validation (Zod)
-│   │   │   ├── lib/            prisma client, logger, mappers
-│   │   │   ├── middleware/     error → JSON mapping
-│   │   │   └── modules/
-│   │   │       ├── shifts/       routes + snapshot service (SQL aggregation)
-│   │   │       ├── assignments/  routes + transactional state changes
-│   │   │       └── events/       event log, LISTEN/NOTIFY broker, SSE
-│   │   └── test/               unit (HTTP contract) + integration (real Postgres)
-│   └── web/                    Next.js 16 frontend
-│       └── src/
-│           ├── app/            pages: /, /manager/shifts/[id], /worker/shifts/[id]
-│           ├── components/     dashboard/, worker/, shared/, ui/ (shadcn)
-│           ├── features/shifts api client + TanStack Query/SSE hooks
-│           └── lib/api/        server-side fetchers for Server Components
-├── packages/shared/            state machine, rules, stats, API types (+ unit tests)
-├── tests/e2e/                  Playwright: two-browser live-sync scenarios
-├── docs/                       PROJECT_PLAN · ARCHITECTURE · API · screenshots
-├── Dockerfile                  targets: migrate · api · web
-└── docker-compose.yml          db (always) · migrate, api, web (profile "app")
-```
-
 ## Scripts
 
 | Command | What it does |
